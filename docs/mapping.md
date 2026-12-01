@@ -87,6 +87,11 @@ dezelfde naam samen (17 namen, bijvoorbeeld Valkenburg in Zuid-Holland en Limbur
 was de provincie Groningen dezelfde node als de plaats Groningen. Code plus naam, en niet alleen de code, omdat de bron
 bij enkele codes twee namen geeft en een plaats precies één naam heeft (zie [besluiten.md](besluiten.md), punt 11).
 
+De gemeentecode komt uit het inventarisnummer: de vijf cijfers na `MIN` of `OAT`, ook in kleine letters (`MIN05055I02` en
+`oat05158d046`). Alle 160.250 kaarten en tafels met een plaats in de LDV (stand 1 december 2026) hebben zo'n nummer. Zonder bruikbaar inventarisnummer valt de ETL
+terug op de code in `dcterms:spatial`. Het inventarisnummer gaat voor, omdat `dcterms:spatial` bij vijf verzamelplans de code
+van de gelijknamige gemeente in een andere provincie geeft (zie [besluiten.md](besluiten.md), punt 12).
+
 ## Beeld
 
 Het uuid van het beeld staat in de beeldbank-link (`…/media/{uuid}`) en in `dcterms:relation`.
