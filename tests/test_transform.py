@@ -93,6 +93,30 @@ def test_zelfde_naam_andere_kadastrale_gemeente_is_een_andere_plaats():
         T.map_place_key(T.parse_map_place(['Zevenhuizen', 'Nederland', '08117', 'Zuid-Holland']))
 
 
+@pytest.mark.parametrize('inventory,code', [
+    ('MIN05055I02', '05055'), ('MIN10161VK1', '10161'), ('OAT08114A000', '08114'), ('oat05158d046', '05158'),
+    ('VK123', None), ('', None), (None, None),
+])
+def test_gemeentecode_uit_inventarisnummer(inventory, code):
+    assert T.inventory_code(inventory) == code
+
+
+def test_inventarisnummer_gaat_voor_de_code_in_spatial():
+    # verzamelplans waar dcterms:spatial de code van de gelijknamige gemeente in een andere provincie geeft
+    for inventory, spatial, code in [
+        ('MIN10161VK1', ['Velp', 'Nederland', '05158', 'Noord-Brabant'], '10161'),
+        ('MIN10136VK1', ['Rijswijk', 'Nederland', '08174', 'Noord-Brabant'], '10136'),
+        ('MIN08239VK1', ['Zuidbroek', 'Nederland', '01058', 'Zuid-Holland'], '08239'),
+        ('MIN09064VK1', ['Middelburg', 'Nederland', '08114', 'Zeeland'], '09064'),
+    ]:
+        assert T.parse_map_place(spatial, inventory)['code'] == code
+    gelderland = T.parse_map_place(['Velp', 'Nederland', '05158', 'Gelderland'], 'MIN05158VK1')
+    brabant = T.parse_map_place(['Velp', 'Nederland', '05158', 'Noord-Brabant'], 'MIN10161VK1')
+    assert T.map_place_key(gelderland) != T.map_place_key(brabant)
+    # zonder bruikbaar inventarisnummer blijft de code uit spatial
+    assert T.parse_map_place(['Asten', 'Nederland', '10007', 'Noord-Brabant'], 'X1')['code'] == '10007'
+
+
 def test_provincie_is_niet_dezelfde_node_als_de_plaats(config):
     from rdflib import Graph
     graph = Graph()

@@ -154,18 +154,33 @@ def parse_address(values: list) -> Optional[dict]:
     return address
 
 
-def parse_map_place(values: list) -> Optional[dict]:
+_INVENTORY_CODE = re.compile(r'^(?:MIN|OAT)(\d{5})', re.IGNORECASE)
+
+
+def inventory_code(inventory: Optional[str]) -> Optional[str]:
+    """Kadastrale gemeentecode uit het inventarisnummer van een kaart of tafel: de vijf cijfers na MIN of OAT
+    (MIN05055I02 is Elst, 05055). Ook in kleine letters (oat05158d046). Geen code: None."""
+    match = _INVENTORY_CODE.match(inventory or '')
+    return match.group(1) if match else None
+
+
+def parse_map_place(values: list, inventory: Optional[str] = None) -> Optional[dict]:
     """`dcterms:spatial` van minuutplans, verzamelplans en aanwijzende tafels: plaats, land, kadastrale
     gemeentecode, provincie. Geeft {'place', 'province', 'code'} of None.
 
-    De gemeentecode (vijf cijfers, ook het begin van het inventarisnummer: MIN05055… is Elst) wordt niet
-    gepubliceerd, maar wel gebruikt als sleutel: dezelfde naam komt voor bij verschillende kadastrale gemeenten
-    (Driel 05045 en 05112, Valkenburg 08208 en 11115)."""
+    De gemeentecode wordt niet gepubliceerd, maar wel gebruikt als sleutel: dezelfde naam komt voor bij
+    verschillende kadastrale gemeenten (Driel 05045 en 05112, Valkenburg 08208 en 11115).
+
+    De code komt uit het inventarisnummer als dat er een heeft, anders uit `dcterms:spatial`. Bij enkele
+    verzamelplans geeft `dcterms:spatial` de code van de gelijknamige gemeente in een andere provincie
+    (MIN10161VK1, Velp in Noord-Brabant, heeft daar 05158 van Velp in Gelderland); het inventarisnummer en de
+    provincie kloppen wel."""
     codes = [v for v in values if v.isdigit()]
     rest = [v for v in values if not v.isdigit() and v.lower() != 'nederland']
     if not rest:
         return None
-    return {'place': rest[0], 'province': rest[1] if len(rest) > 1 else None, 'code': codes[0] if codes else None}
+    code = inventory_code(inventory) or (codes[0] if codes else None)
+    return {'place': rest[0], 'province': rest[1] if len(rest) > 1 else None, 'code': code}
 
 
 def map_place_key(parsed: dict) -> str:
@@ -296,10 +311,11 @@ def _named(graph: Graph, config: dict, work: URIRef, predicate: URIRef, name: st
     return node
 
 
-def _add_place(graph: Graph, config: dict, work: URIRef, kind: str, spatial: list):
-    """Plaats van het afgebeelde object (schema:contentLocation)."""
+def _add_place(graph: Graph, config: dict, work: URIRef, kind: str, spatial: list, inventory: Optional[str] = None):
+    """Plaats van het afgebeelde object (schema:contentLocation). Bij kaarten en tafels geeft het inventarisnummer
+    de kadastrale gemeentecode (zie parse_map_place)."""
     if kind in ('map', 'table'):
-        parsed = parse_map_place(spatial)
+        parsed = parse_map_place(spatial, inventory)
         if not parsed:
             return
         place = _node(config, map_place_key(parsed), 'place')
@@ -417,7 +433,7 @@ def transform_record(graph: Graph, config: dict, header: dict, fields: dict, sou
         if len(name_part) > 1:      # een enkele letter is de sectie van een kadastrale kaart en staat al in het inventarisnummer
             _named(graph, config, work, SDO.isPartOf, name_part, 'collection', SDO.Collection)
 
-    _add_place(graph, config, work, source['kind'], fields.get('dcterms:spatial', []))
+    _add_place(graph, config, work, source['kind'], fields.get('dcterms:spatial', []), inventory)
 
     # beeld en link
     media = media_uuids(fields)
