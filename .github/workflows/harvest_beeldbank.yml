@@ -56,7 +56,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 300
     strategy:
-      fail-fast: true
+      # Eén mislukte bron mag de andere jobs niet annuleren (de foto's duren ruim twee uur). Publiceren gebeurt pas als alle bronnen
+      # slagen; na een mislukking start 'Re-run failed jobs' alleen de mislukte bron opnieuw.
+      fail-fast: false
       matrix:
         source: [photos, oat, architectural_drawings, minuutplans, old_prints_and_drawings, verzamelplans]
     steps:
