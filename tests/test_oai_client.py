@@ -72,3 +72,56 @@ def test_losse_ampersand_en_stuurtekens_worden_hersteld(monkeypatch):
 
 def test_redact():
     assert oai_client.redact('https://h/api/oai/rce/key/geheim/?verb=x') == 'https://h/api/oai/rce/key/***/?verb=x'
+
+
+def test_403_wacht_langer_en_slaagt_daarna_zonder_de_sleutel_te_loggen(monkeypatch, caplog):
+    import io
+    import urllib.error
+
+    calls, waits = [], []
+
+    class Antwoord:
+        headers = {}
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self):
+            return b'<ok/>'
+
+    def fake_urlopen(req, timeout=0):
+        calls.append(req.full_url)
+        if len(calls) <= 2:
+            raise urllib.error.HTTPError(req.full_url, 403, 'Forbidden', {'Server': 'cloudflare'}, io.BytesIO(b'Access denied'))
+        return Antwoord()
+
+    monkeypatch.setattr(oai_client.urllib.request, 'urlopen', fake_urlopen)
+    monkeypatch.setattr(oai_client.time, 'sleep', waits.append)
+    with caplog.at_level('WARNING'):
+        raw = oai_client._open('https://x/api/oai/rce/key/GEHEIM/?verb=ListRecords', retries=6, backoff=2.0)
+    assert raw == b'<ok/>'
+    assert waits == [30.0, 60.0]                         # langer dan de 2 en 4 seconden van andere fouten
+    assert 'GEHEIM' not in caplog.text
+    assert 'cloudflare' in caplog.text and 'Access denied' in caplog.text      # te zien wie de aanvraag weigert
+
+
+def test_andere_fouten_wachten_kort(monkeypatch):
+    import io
+    import urllib.error
+
+    waits, n = [], []
+
+    def fake_urlopen(req, timeout=0):
+        n.append(1)
+        if len(n) == 1:
+            raise urllib.error.HTTPError(req.full_url, 500, 'Fout', {}, io.BytesIO(b''))
+        raise urllib.error.HTTPError(req.full_url, 404, 'Niet gevonden', {}, io.BytesIO(b'')) if len(n) > 5 else RuntimeError('x')
+
+    monkeypatch.setattr(oai_client.urllib.request, 'urlopen', fake_urlopen)
+    monkeypatch.setattr(oai_client.time, 'sleep', waits.append)
+    with pytest.raises(Exception):
+        oai_client._open('https://x/', retries=2, backoff=2.0)
+    assert waits[0] == 2.0

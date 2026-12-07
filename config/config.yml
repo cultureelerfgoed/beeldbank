@@ -18,7 +18,7 @@ SRC_URI: 'https://maior.memorix.nl/api/oai/rce/key/{MEMORIX_OAI_KEY}/'
 SRC_PREFIX: 'oai_dc'
 # pauze tussen OAI-pagina's (seconden); de bron levert 200 records per pagina
 SRC_SLEEP: 0.1
-SRC_RETRIES: 5
+SRC_RETRIES: 6
 SRC_BACKOFF: 2.0
 
 # Links naar de beeldbank en het beeld.

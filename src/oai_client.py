@@ -33,6 +33,11 @@ HEADERS = {
 
 _KEY_IN_URL = re.compile(r'(/key/)[^/?#]+')
 
+# Een 403 van de bron is bij een oogst vanaf GitHub tijdelijk gebleken (6 en 7 december 2026: één van de zes parallelle jobs kreeg
+# direct een 403, terwijl dezelfde aanvraag elders en een week eerder wel werkte). Daarom wachten we bij een 403 langer dan
+# bij andere fouten: 30, 60, 90 ... seconden, in plaats van 2, 4, 6.
+FORBIDDEN_WAIT = 30.0
+
 
 def redact(text: str) -> str:
     """Haal de API-sleutel uit een URL voordat die in een log of foutmelding terechtkomt."""
@@ -45,6 +50,16 @@ class OaiError(Exception):
 
 def build_url(base: str, params: dict) -> str:
     return f"{base.rstrip('?')}?{urllib.parse.urlencode(params)}"
+
+
+def _describe_error(e: urllib.error.HTTPError) -> str:
+    """Server en begin van het antwoord bij een HTTP-fout, om te kunnen zien wie de aanvraag weigert (bron zelf of een firewall)."""
+    try:
+        body = e.read(300).decode('utf-8', errors='replace')
+    except Exception:  # het antwoord is niet te lezen
+        body = ''
+    server = (e.headers or {}).get('Server', '')
+    return ' [server: %s; antwoord: %s]' % (server or '-', redact(' '.join(body.split())) or '-')
 
 
 def _open(url: str, retries: int, backoff: float) -> bytes:
@@ -72,9 +87,12 @@ def _open(url: str, retries: int, backoff: float) -> bytes:
                     wait = max(wait, float(retry_after))
                 except ValueError:
                     pass
+            if e.code == 403:
+                wait = max(wait, FORBIDDEN_WAIT * (attempt + 1))
             if attempt == retries - 1:
                 raise
-            logger.warning('HTTP %s bij %s; %.1fs wachten en opnieuw proberen', e.code, redact(url), wait)
+            logger.warning('HTTP %s bij %s; %.1fs wachten en opnieuw proberen%s', e.code, redact(url), wait,
+                           _describe_error(e) if attempt == 0 else '')
             time.sleep(wait)
         except Exception as e:  # netwerkfout, timeout
             if attempt == retries - 1:
